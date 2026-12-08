@@ -42,11 +42,14 @@ select{background:#111;color:white;border:1px solid #555}
 .admin-section form{max-width:550px}
 .admin-section label{display:block;margin-top:12px}
 .product-admin-card{padding:15px;margin:15px 0;background:#111;border:1px solid #444;border-radius:8px}
-.product-admin-card img{display:block;margin-bottom:10px}
+.product-admin-card img{display:inline-block;margin:5px;vertical-align:middle}
 .product-admin-card button{margin:5px 5px 5px 0}
 .size-status-row{margin:12px 0}
 .size-status-row select{width:100%;margin-top:5px}
 #productCategory,#productStatus{width:100%;margin:8px 0 15px}
+#currentImages{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 15px}
+#currentImages img{width:85px;height:85px;object-fit:cover;border:1px solid #555;border-radius:6px}
+.hint{color:#aaa;font-size:13px;line-height:1.5}
 @media(max-width:500px){
  body{padding:15px}
  .stats{grid-template-columns:1fr}
@@ -93,7 +96,6 @@ select{background:#111;color:white;border:1px solid #555}
 <section class="orders">
 <h3>Recent Orders</h3>
 <p id="statusMessage" class="message"></p>
-
 <div class="table-wrap">
 <table>
 <thead>
@@ -108,7 +110,6 @@ select{background:#111;color:white;border:1px solid #555}
 <tbody id="ordersList"></tbody>
 </table>
 </div>
-
 <p style="color:#aaa">Click any order to see its details.</p>
 </section>
 
@@ -133,8 +134,11 @@ select{background:#111;color:white;border:1px solid #555}
 <label>Price</label>
 <input id="productPrice" type="number" placeholder="Price" min="0" step="0.01" required>
 
-<label>Product Image</label>
-<input id="productImage" type="file" accept="image/*">
+<label>Product Images</label>
+<input id="productImage" type="file" accept="image/*" multiple>
+<p class="hint">You can select multiple images. Each image must be smaller than 5 MB. When editing a product, new images will be added to its existing gallery.</p>
+
+<div id="currentImages"></div>
 
 <label>Sizes</label>
 <input id="productSizes" type="text" placeholder="Sizes: S, M, L, XL">
@@ -162,12 +166,10 @@ select{background:#111;color:white;border:1px solid #555}
 
 <div id="orderModal" class="modal hidden">
 <div class="details">
-
 <div class="top">
 <h2>Order Details<span class="accent">.</span></h2>
 <button id="closeModal">CLOSE</button>
 </div>
-
 <div class="detail-line"><strong>Order Reference</strong><span id="dReference"></span></div>
 <div class="detail-line"><strong>Customer Name</strong><span id="dName"></span></div>
 <div class="detail-line"><strong>Phone</strong><span id="dPhone"></span></div>
@@ -178,16 +180,14 @@ select{background:#111;color:white;border:1px solid #555}
 <div class="detail-line"><strong>Payment Method</strong><span id="dPayment"></span></div>
 <div class="detail-line"><strong>Status</strong><span id="dStatus"></span></div>
 <div class="detail-line"><strong>Customer Notes</strong><span id="dNotes"></span></div>
-
 </div>
 </div>
 
 <script>
 const SUPABASE_URL = "https://vsaakjlblpyewjohravi.supabase.co";
 
-// Paste your existing Supabase PUBLISHABLE key below.
-// Do NOT use a Service Role or Secret key.
-const SUPABASE_KEY = "sb_publishable_HQULCRRENKLYll-lslrR-Q_I3qa_NMg";
+// Paste your existing Supabase PUBLISHABLE key here.
+const SUPABASE_KEY = "PASTE_YOUR_EXISTING_PUBLISHABLE_KEY_HERE";
 
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -195,7 +195,7 @@ const loginSection = document.getElementById("login");
 const dashboard = document.getElementById("dashboard");
 const modal = document.getElementById("orderModal");
 
-let editingProductImageUrl = "";
+let editingProductImages = [];
 
 document.getElementById("loginBtn").addEventListener("click", login);
 document.getElementById("logoutBtn").addEventListener("click", logout);
@@ -225,16 +225,11 @@ async function login() {
   message.textContent = "Logging in...";
 
   try {
-    const { error } = await db.auth.signInWithPassword({
-      email,
-      password
-    });
-
+    const { error } = await db.auth.signInWithPassword({ email, password });
     if (error) throw error;
 
     message.textContent = "";
     await showDashboard();
-
   } catch (error) {
     message.textContent = error.message || "Login failed.";
   } finally {
@@ -258,7 +253,6 @@ async function logout() {
 async function showDashboard() {
   loginSection.classList.add("hidden");
   dashboard.classList.remove("hidden");
-
   await loadProducts();
   await loadOrders();
 }
@@ -288,8 +282,7 @@ async function loadOrders() {
     .filter(order => order.status !== "Cancelled")
     .reduce((sum, order) => sum + Number(order.total || 0), 0);
 
-  document.getElementById("totalSales").textContent =
-    "EGP " + sales.toFixed(2);
+  document.getElementById("totalSales").textContent = "EGP " + sales.toFixed(2);
 
   if (data.length === 0) {
     message.textContent = "No orders yet.";
@@ -325,9 +318,7 @@ async function loadOrders() {
 
     select.value = order.status || "Pending";
 
-    select.addEventListener("click", event => {
-      event.stopPropagation();
-    });
+    select.addEventListener("click", event => event.stopPropagation());
 
     select.addEventListener("change", async event => {
       event.stopPropagation();
@@ -346,12 +337,12 @@ async function loadOrders() {
         message.textContent = "Order status updated.";
         setText("dStatus", order.status);
 
-        const sales = data
+        const updatedSales = data
           .filter(item => item.status !== "Cancelled")
           .reduce((sum, item) => sum + Number(item.total || 0), 0);
 
         document.getElementById("totalSales").textContent =
-          "EGP " + sales.toFixed(2);
+          "EGP " + updatedSales.toFixed(2);
       }
 
       select.disabled = false;
@@ -359,7 +350,6 @@ async function loadOrders() {
 
     statusCell.appendChild(select);
     tr.appendChild(statusCell);
-
     tr.addEventListener("click", () => showOrder(order));
     list.appendChild(tr);
   });
@@ -382,8 +372,7 @@ function showOrder(order) {
   if (Array.isArray(order.items) && order.items.length > 0) {
     order.items.forEach(item => {
       const product = document.createElement("div");
-      product.style.cssText =
-        "padding:12px 0;border-bottom:1px solid #444;";
+      product.style.cssText = "padding:12px 0;border-bottom:1px solid #444;";
 
       const name = document.createElement("strong");
       name.textContent = item.name || "Product";
@@ -444,8 +433,7 @@ function renderSizeStatusEditor(existing = {}) {
       select.appendChild(option);
     });
 
-    select.value =
-      previous[size] || existing[size] || "available";
+    select.value = previous[size] || existing[size] || "available";
 
     row.append(label, select);
     container.appendChild(row);
@@ -455,6 +443,28 @@ function renderSizeStatusEditor(existing = {}) {
 document.getElementById("productSizes").addEventListener("input", () => {
   renderSizeStatusEditor();
 });
+
+/* PRODUCT IMAGE PREVIEW */
+
+function renderCurrentImages() {
+  const container = document.getElementById("currentImages");
+  container.replaceChildren();
+
+  editingProductImages.forEach((url, index) => {
+    const img = document.createElement("img");
+    img.src = url;
+    img.alt = "Product image " + (index + 1);
+    container.appendChild(img);
+  });
+
+  if (editingProductImages.length > 0) {
+    const note = document.createElement("p");
+    note.className = "hint";
+    note.textContent =
+      editingProductImages.length + " existing image(s). New uploads will be added to these.";
+    container.appendChild(note);
+  }
+}
 
 /* PRODUCTS */
 
@@ -477,39 +487,94 @@ async function loadProducts() {
     return;
   }
 
-  const escapeHTML = value =>
-    String(value ?? "").replace(/[&<>"']/g, char => ({
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;"
-    })[char]);
+  list.replaceChildren();
 
-  list.innerHTML = data.map(product => `
-    <div class="product-admin-card">
-      ${product.image_url ? `
-        <img
-          src="${escapeHTML(product.image_url)}"
-          alt="${escapeHTML(product.name)}"
-          style="width:100px;height:100px;object-fit:cover;"
-        >
-      ` : ""}
+  data.forEach(product => {
+    const card = document.createElement("div");
+    card.className = "product-admin-card";
 
-      <h3>${escapeHTML(product.name)}</h3>
-      <p>Category: ${escapeHTML(product.category || "")}</p>
-      <p>Price: EGP ${escapeHTML(product.price)}</p>
-      <p>Status: ${escapeHTML(product.status)}</p>
+    const images = Array.isArray(product.image_urls) && product.image_urls.length
+      ? product.image_urls
+      : (product.image_url ? [product.image_url] : []);
 
-      <button type="button" data-edit="${escapeHTML(product.id)}">
-        EDIT
-      </button>
+    images.slice(0, 4).forEach(url => {
+      const img = document.createElement("img");
+      img.src = url;
+      img.alt = product.name || "Product";
+      img.style.cssText =
+        "width:75px;height:75px;object-fit:cover;border-radius:5px;";
+      card.appendChild(img);
+    });
 
-      <button type="button" data-delete="${escapeHTML(product.id)}">
-        DELETE
-      </button>
-    </div>
-  `).join("");
+    const heading = document.createElement("h3");
+    heading.textContent = product.name || "";
+    card.appendChild(heading);
+
+    const category = document.createElement("p");
+    category.textContent = "Category: " + (product.category || "");
+    card.appendChild(category);
+
+    const price = document.createElement("p");
+    price.textContent = "Price: EGP " + product.price;
+    card.appendChild(price);
+
+    const status = document.createElement("p");
+    status.textContent = "Status: " + (product.status || "");
+    card.appendChild(status);
+
+    const imageCount = document.createElement("p");
+    imageCount.textContent = "Images: " + images.length;
+    card.appendChild(imageCount);
+
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.textContent = "EDIT";
+    edit.dataset.edit = product.id;
+    card.appendChild(edit);
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "DELETE";
+    remove.dataset.delete = product.id;
+    card.appendChild(remove);
+
+    list.appendChild(card);
+  });
+}
+
+/* UPLOAD MULTIPLE IMAGES */
+
+async function uploadProductImages(files) {
+  const uploadedUrls = [];
+
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+
+    if (!file.type.startsWith("image/")) {
+      throw new Error("Please select image files only.");
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      throw new Error("Each image must be smaller than 5 MB.");
+    }
+
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const filePath = `${Date.now()}-${i}-${safeName}`;
+
+    const { error: uploadError } = await db.storage
+      .from("product-images")
+      .upload(filePath, file);
+
+    if (uploadError) throw uploadError;
+
+    const { data } = db.storage
+      .from("product-images")
+      .getPublicUrl(filePath);
+
+    uploadedUrls.push(data.publicUrl);
+  }
+
+  return uploadedUrls;
 }
 
 /* SAVE PRODUCT */
@@ -519,18 +584,17 @@ document.getElementById("productForm").addEventListener("submit", async event =>
 
   const button = document.getElementById("saveProductBtn");
   button.disabled = true;
+  button.textContent = "SAVING...";
 
   try {
     const id = document.getElementById("productId").value;
     const name = document.getElementById("productName").value.trim();
     const description = document.getElementById("productDescription").value.trim();
     const price = Number(document.getElementById("productPrice").value);
-    const file = document.getElementById("productImage").files[0];
+    const files = Array.from(document.getElementById("productImage").files || []);
 
     const sizes = document.getElementById("productSizes").value
-      .split(",")
-      .map(size => size.trim())
-      .filter(Boolean);
+      .split(",").map(size => size.trim()).filter(Boolean);
 
     const sizeStatus = {};
 
@@ -540,9 +604,7 @@ document.getElementById("productForm").addEventListener("submit", async event =>
       });
 
     const colors = document.getElementById("productColors").value
-      .split(",")
-      .map(color => color.trim())
-      .filter(Boolean);
+      .split(",").map(color => color.trim()).filter(Boolean);
 
     const status = document.getElementById("productStatus").value;
     const category = document.getElementById("productCategory").value;
@@ -552,36 +614,17 @@ document.getElementById("productForm").addEventListener("submit", async event =>
       return;
     }
 
-    let imageUrl = editingProductImageUrl;
-
-    if (file) {
-      if (!file.type.startsWith("image/") || file.size > 5 * 1024 * 1024) {
-        alert("Choose an image smaller than 5 MB.");
-        return;
-      }
-
-      const filePath =
-        `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-
-      const { error: uploadError } = await db.storage
-        .from("product-images")
-        .upload(filePath, file);
-
-      if (uploadError) throw uploadError;
-
-      const { data: imageData } = db.storage
-        .from("product-images")
-        .getPublicUrl(filePath);
-
-      imageUrl = imageData.publicUrl;
-    }
+    // Keep existing images and add newly uploaded ones.
+    const newImageUrls = await uploadProductImages(files);
+    const allImageUrls = [...editingProductImages, ...newImageUrls];
 
     const product = {
       name,
       category,
       description,
       price,
-      image_url: imageUrl || null,
+      image_urls: allImageUrls,
+      image_url: allImageUrls[0] || null,
       sizes,
       size_status: sizeStatus,
       colors,
@@ -596,17 +639,14 @@ document.getElementById("productForm").addEventListener("submit", async event =>
 
     alert("Product saved successfully!");
 
-    document.getElementById("productForm").reset();
-    document.getElementById("productId").value = "";
-    editingProductImageUrl = "";
-    renderSizeStatusEditor({});
-
+    resetProductForm();
     await loadProducts();
 
   } catch (error) {
     alert("Could not save product: " + error.message);
   } finally {
     button.disabled = false;
+    button.textContent = "SAVE PRODUCT";
   }
 });
 
@@ -642,7 +682,13 @@ document.getElementById("productsList").addEventListener("click", async event =>
     document.getElementById("productColors").value = (data.colors || []).join(", ");
     document.getElementById("productStatus").value = data.status || "available";
 
-    editingProductImageUrl = data.image_url || "";
+    // Old products may only have image_url. Keep those images too.
+    editingProductImages = Array.isArray(data.image_urls) && data.image_urls.length
+      ? [...data.image_urls]
+      : (data.image_url ? [data.image_url] : []);
+
+    document.getElementById("productImage").value = "";
+    renderCurrentImages();
 
     document.getElementById("productForm").scrollIntoView({
       behavior: "smooth"
@@ -667,21 +713,23 @@ document.getElementById("productsList").addEventListener("click", async event =>
   }
 });
 
-/* CANCEL EDIT */
+/* RESET AND CANCEL */
 
-document.getElementById("cancelProductEdit").addEventListener("click", () => {
+function resetProductForm() {
   document.getElementById("productForm").reset();
   document.getElementById("productId").value = "";
-  editingProductImageUrl = "";
+  document.getElementById("currentImages").replaceChildren();
+  editingProductImages = [];
   renderSizeStatusEditor({});
-});
+}
+
+document.getElementById("cancelProductEdit").addEventListener("click", resetProductForm);
 
 /* CHECK EXISTING SESSION */
 
 async function checkLogin() {
   try {
     const { data, error } = await db.auth.getSession();
-
     if (error) throw error;
 
     if (data.session) {
@@ -694,7 +742,6 @@ async function checkLogin() {
 }
 
 checkLogin();
-
 </script>
 </body>
 </html>
