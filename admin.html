@@ -145,9 +145,6 @@ select{background:#111;color:white;border:1px solid #555}
 
 <div id="sizeStatusEditor"></div>
 
-<label>Colors</label>
-<input id="productColors" type="text" placeholder="Colors: Black, Cream">
-
 <label>Product Status</label>
 <select id="productStatus">
 <option value="available">Available</option>
@@ -186,8 +183,8 @@ select{background:#111;color:white;border:1px solid #555}
 <script>
 const SUPABASE_URL = "https://vsaakjlblpyewjohravi.supabase.co";
 
-// Paste your existing Supabase PUBLISHABLE key here.
-const SUPABASE_KEY = "sb_publishable_HQULCRRENKLYll-lslrR-Q_I3qa_NMg";
+// Keep your existing Supabase PUBLISHABLE key here.
+const SUPABASE_KEY = "PASTE_YOUR_EXISTING_PUBLISHABLE_KEY_HERE";
 
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -603,9 +600,6 @@ document.getElementById("productForm").addEventListener("submit", async event =>
         sizeStatus[select.dataset.sizeStatus] = select.value;
       });
 
-    const colors = document.getElementById("productColors").value
-      .split(",").map(color => color.trim()).filter(Boolean);
-
     const status = document.getElementById("productStatus").value;
     const category = document.getElementById("productCategory").value;
 
@@ -614,7 +608,6 @@ document.getElementById("productForm").addEventListener("submit", async event =>
       return;
     }
 
-    // Keep existing images and add newly uploaded ones.
     const newImageUrls = await uploadProductImages(files);
     const allImageUrls = [...editingProductImages, ...newImageUrls];
 
@@ -627,7 +620,6 @@ document.getElementById("productForm").addEventListener("submit", async event =>
       image_url: allImageUrls[0] || null,
       sizes,
       size_status: sizeStatus,
-      colors,
       status
     };
 
@@ -679,10 +671,8 @@ document.getElementById("productsList").addEventListener("click", async event =>
 
     renderSizeStatusEditor(data.size_status || {});
 
-    document.getElementById("productColors").value = (data.colors || []).join(", ");
     document.getElementById("productStatus").value = data.status || "available";
 
-    // Old products may only have image_url. Keep those images too.
     editingProductImages = Array.isArray(data.image_urls) && data.image_urls.length
       ? [...data.image_urls]
       : (data.image_url ? [data.image_url] : []);
