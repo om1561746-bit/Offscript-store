@@ -5,11 +5,8 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_HQULCRRENKLYll-lslrR-Q_I3qa_NMg
 let products = [];
 let cart = JSON.parse(localStorage.getItem("offspcript-cart") || "[]");
 let activeFilter = "all";
-
 let currentProduct = null;
 let currentImageIndex = 0;
-let selectedSize = "";
-let selectedColor = "";
 
 const $ = id => document.getElementById(id);
 const money = n => "EGP " + Number(n || 0).toLocaleString("en-EG");
@@ -36,249 +33,182 @@ function getSizeStatus(product, size) {
 
 /* PRODUCT DETAILS WINDOW */
 
-function createDetailsWindow() {
+function createProductDetails() {
   if ($("productDetails")) return;
 
-  const modal = document.createElement("section");
+  const modal = document.createElement("div");
   modal.id = "productDetails";
-  modal.className = "product-details";
-  modal.setAttribute("aria-label", "Product details");
+  modal.className = "product-details-modal";
 
   modal.innerHTML = `
-    <div class="details-panel">
-      <button class="details-close" id="closeDetails" aria-label="Close">✕</button>
+    <div class="product-details-content">
+      <button type="button" class="details-close" id="closeProductDetails">✕</button>
 
       <div class="details-gallery">
         <div class="details-main-image" id="detailsMainImage"></div>
-        <button class="gallery-arrow gallery-prev" id="galleryPrev" aria-label="Previous image">‹</button>
-        <button class="gallery-arrow gallery-next" id="galleryNext" aria-label="Next image">›</button>
-        <div class="gallery-thumbnails" id="galleryThumbnails"></div>
+        <div class="details-gallery-controls">
+          <button type="button" id="previousImage">←</button>
+          <span id="imageCounter">1 / 1</span>
+          <button type="button" id="nextImage">→</button>
+        </div>
+        <div class="details-thumbnails" id="detailsThumbnails"></div>
       </div>
 
-      <div class="details-info">
-        <p class="eyebrow">OFFSPCRIPT / PRODUCT</p>
+      <div class="details-product-info">
+        <span class="details-status" id="detailsStatus"></span>
         <h2 id="detailsName"></h2>
         <p class="details-price" id="detailsPrice"></p>
         <p class="details-description" id="detailsDescription"></p>
 
-        <div class="details-option">
-          <label for="detailsSize">SELECT SIZE</label>
-          <select id="detailsSize"></select>
-        </div>
+        <label for="detailsSize">SELECT SIZE</label>
+        <select id="detailsSize">
+          <option value="">SELECT SIZE</option>
+        </select>
 
-        <div class="details-option" id="detailsColorWrap">
-          <label>SELECT COLOR</label>
-          <div class="details-colors" id="detailsColors"></div>
-        </div>
-
-        <p class="details-status" id="detailsStatus"></p>
-        <button class="button button-dark details-add" id="detailsAdd">ADD TO BAG</button>
-        <p class="details-note">Everyday uniform. Different frequency.</p>
+        <button type="button" id="detailsAddButton" class="details-add-button">
+          ADD TO BAG +
+        </button>
       </div>
     </div>
   `;
 
   document.body.appendChild(modal);
 
-  $("closeDetails").onclick = closeDetails;
-
-  $("galleryPrev").onclick = () => changeGalleryImage(-1);
-  $("galleryNext").onclick = () => changeGalleryImage(1);
-
-  $("detailsSize").onchange = event => {
-    selectedSize = event.target.value;
-    updateDetailsAvailability();
-  };
-
-  $("detailsAdd").onclick = () => {
-    if (!currentProduct) return;
-    add(currentProduct.id, selectedSize, selectedColor);
-  };
+  $("closeProductDetails").onclick = closeProductDetails;
 
   modal.addEventListener("click", event => {
-    if (event.target === modal) closeDetails();
+    if (event.target === modal) closeProductDetails();
   });
+
+  $("previousImage").onclick = () => changeProductImage(-1);
+  $("nextImage").onclick = () => changeProductImage(1);
+
+  $("detailsAddButton").onclick = () => {
+    if (!currentProduct) return;
+    add(currentProduct.id, $("detailsSize").value);
+  };
 }
 
-function openDetails(product) {
-  createDetailsWindow();
+function openProductDetails(id) {
+  const product = products.find(p => p.id === String(id));
+  if (!product) return;
 
   currentProduct = product;
   currentImageIndex = 0;
-  selectedSize = "";
-  selectedColor = "";
+
+  const status = getStatus(product.status);
+  const images = product.images.length ? product.images : [""];
 
   $("detailsName").textContent = product.name;
   $("detailsPrice").textContent = money(product.price);
   $("detailsDescription").textContent = product.description || "";
+  $("detailsStatus").textContent = status;
 
-  renderDetailsGallery();
-  renderDetailsOptions();
+  const sizeSelect = $("detailsSize");
+  sizeSelect.replaceChildren();
+
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "SELECT SIZE";
+  placeholder.disabled = true;
+  placeholder.selected = true;
+  sizeSelect.appendChild(placeholder);
+
+  const sizes = product.sizes.length ? product.sizes : ["One Size"];
+
+  sizes.forEach(size => {
+    const option = document.createElement("option");
+    const sizeStatus = getSizeStatus(product, size);
+
+    option.value = size;
+    option.textContent = sizeStatus === "AVAILABLE"
+      ? size
+      : `${size} — ${sizeStatus}`;
+
+    if (sizeStatus !== "AVAILABLE") option.disabled = true;
+    sizeSelect.appendChild(option);
+  });
+
+  const addButton = $("detailsAddButton");
+  addButton.disabled = status !== "AVAILABLE";
+  addButton.textContent = status === "AVAILABLE" ? "ADD TO BAG +" : status;
+
+  renderProductImage();
 
   $("productDetails").classList.add("show");
-  document.body.classList.add("details-open");
+  document.body.style.overflow = "hidden";
 }
 
-function closeDetails() {
+function closeProductDetails() {
   $("productDetails")?.classList.remove("show");
-  document.body.classList.remove("details-open");
+  document.body.style.overflow = "";
   currentProduct = null;
 }
 
-function renderDetailsGallery() {
+function renderProductImage() {
   if (!currentProduct) return;
 
   const images = currentProduct.images.length
     ? currentProduct.images
-    : [];
+    : [""];
 
+  const image = images[currentImageIndex];
   const main = $("detailsMainImage");
-  const thumbs = $("galleryThumbnails");
+  main.replaceChildren();
 
-  main.innerHTML = "";
-  thumbs.innerHTML = "";
-
-  if (!images.length) {
-    main.innerHTML = '<div class="placeholder-art">OFF<br>SPC<br>RIPT</div>';
-  } else {
+  if (image) {
     const img = document.createElement("img");
-    img.src = images[currentImageIndex];
+    img.src = image;
     img.alt = currentProduct.name;
     img.onerror = () => {
       main.innerHTML = '<div class="placeholder-art">OFF<br>SPC<br>RIPT</div>';
     };
     main.appendChild(img);
-
-    images.forEach((url, index) => {
-      const thumb = document.createElement("button");
-      thumb.className = "gallery-thumb";
-      if (index === currentImageIndex) thumb.classList.add("active");
-
-      const thumbImg = document.createElement("img");
-      thumbImg.src = url;
-      thumbImg.alt = `${currentProduct.name} image ${index + 1}`;
-
-      thumb.appendChild(thumbImg);
-      thumb.onclick = () => {
-        currentImageIndex = index;
-        renderDetailsGallery();
-      };
-
-      thumbs.appendChild(thumb);
-    });
+  } else {
+    main.innerHTML = '<div class="placeholder-art">OFF<br>SPC<br>RIPT</div>';
   }
 
-  const hasMultipleImages = images.length > 1;
-  $("galleryPrev").style.display = hasMultipleImages ? "flex" : "none";
-  $("galleryNext").style.display = hasMultipleImages ? "flex" : "none";
+  $("imageCounter").textContent =
+    `${currentImageIndex + 1} / ${images.length}`;
+
+  $("previousImage").disabled = images.length <= 1;
+  $("nextImage").disabled = images.length <= 1;
+
+  const thumbnails = $("detailsThumbnails");
+  thumbnails.replaceChildren();
+
+  images.forEach((url, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = index === currentImageIndex
+      ? "details-thumbnail active"
+      : "details-thumbnail";
+
+    if (url) {
+      const img = document.createElement("img");
+      img.src = url;
+      img.alt = "Product image " + (index + 1);
+      button.appendChild(img);
+    } else {
+      button.textContent = "OFF";
+    }
+
+    button.onclick = () => {
+      currentImageIndex = index;
+      renderProductImage();
+    };
+
+    thumbnails.appendChild(button);
+  });
 }
 
-function changeGalleryImage(direction) {
-  if (!currentProduct || !currentProduct.images.length) return;
+function changeProductImage(direction) {
+  if (!currentProduct) return;
 
-  const total = currentProduct.images.length;
+  const total = Math.max(currentProduct.images.length, 1);
   currentImageIndex = (currentImageIndex + direction + total) % total;
 
-  renderDetailsGallery();
-}
-
-function renderDetailsOptions() {
-  if (!currentProduct) return;
-
-  const sizeSelect = $("detailsSize");
-  sizeSelect.innerHTML = "";
-
-  const placeholder = document.createElement("option");
-  placeholder.value = "";
-  placeholder.textContent = "CHOOSE YOUR SIZE";
-  placeholder.disabled = true;
-  placeholder.selected = true;
-  sizeSelect.appendChild(placeholder);
-
-  const sizes = currentProduct.sizes.length
-    ? currentProduct.sizes
-    : ["One Size"];
-
-  sizes.forEach(size => {
-    const status = getSizeStatus(currentProduct, size);
-    const option = document.createElement("option");
-
-    option.value = size;
-    option.textContent = status === "AVAILABLE"
-      ? size
-      : `${size} — ${status}`;
-
-    option.disabled = status !== "AVAILABLE";
-    sizeSelect.appendChild(option);
-  });
-
-  const colorWrap = $("detailsColorWrap");
-  const colorList = $("detailsColors");
-
-  colorList.innerHTML = "";
-
-  if (currentProduct.colors.length) {
-    colorWrap.style.display = "block";
-
-    currentProduct.colors.forEach((color, index) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "color-choice";
-      button.textContent = color;
-
-      if (index === 0) {
-        selectedColor = color;
-        button.classList.add("active");
-      }
-
-      button.onclick = () => {
-        selectedColor = color;
-        colorList.querySelectorAll(".color-choice").forEach(item => {
-          item.classList.remove("active");
-        });
-        button.classList.add("active");
-      };
-
-      colorList.appendChild(button);
-    });
-  } else {
-    colorWrap.style.display = "none";
-  }
-
-  updateDetailsAvailability();
-}
-
-function updateDetailsAvailability() {
-  if (!currentProduct) return;
-
-  const status = getStatus(currentProduct.status);
-  const button = $("detailsAdd");
-  const message = $("detailsStatus");
-
-  if (status !== "AVAILABLE") {
-    button.disabled = true;
-    button.textContent = status;
-    message.textContent = status;
-    return;
-  }
-
-  if (!selectedSize) {
-    button.disabled = true;
-    button.textContent = "SELECT A SIZE";
-    message.textContent = "Choose an available size to continue.";
-    return;
-  }
-
-  if (getSizeStatus(currentProduct, selectedSize) !== "AVAILABLE") {
-    button.disabled = true;
-    button.textContent = "UNAVAILABLE";
-    message.textContent = "This size is unavailable.";
-    return;
-  }
-
-  button.disabled = false;
-  button.textContent = "ADD TO BAG";
-  message.textContent = "Available";
+  renderProductImage();
 }
 
 /* LOAD PRODUCTS */
@@ -291,7 +221,7 @@ async function loadProducts() {
 
   try {
     const response = await fetch(
-      `${SUPABASE_URL}/rest/v1/products?select=id,name,category,description,price,image_url,image_urls,sizes,colors,status,size_status,created_at&order=created_at.desc`,
+      `${SUPABASE_URL}/rest/v1/products?select=id,name,category,description,price,image_url,image_urls,sizes,status,size_status,created_at&order=created_at.desc`,
       {
         headers: {
           apikey: SUPABASE_PUBLISHABLE_KEY,
@@ -305,13 +235,9 @@ async function loadProducts() {
     const data = await response.json();
 
     products = data.map(p => {
-      const images = Array.isArray(p.image_urls)
-        ? p.image_urls.filter(Boolean)
-        : [];
-
-      if (!images.length && p.image_url) {
-        images.push(p.image_url);
-      }
+      const images = Array.isArray(p.image_urls) && p.image_urls.length
+        ? p.image_urls
+        : (p.image_url ? [p.image_url] : []);
 
       return {
         id: String(p.id),
@@ -319,9 +245,7 @@ async function loadProducts() {
         category: p.category || "tshirt",
         price: Number(p.price || 0),
         description: p.description || "",
-        image: images[0] || "",
         images,
-        colors: Array.isArray(p.colors) ? p.colors : [],
         sizes: Array.isArray(p.sizes) ? p.sizes : [],
         size_status: p.size_status || {},
         status: p.status || "available"
@@ -335,13 +259,13 @@ async function loadProducts() {
   }
 }
 
-/* SHOP CARDS */
+/* PRODUCT CARDS */
 
 function renderProducts() {
   const list = $("products");
   if (!list) return;
 
-  list.innerHTML = "";
+  list.replaceChildren();
 
   const visibleProducts = products.filter(p =>
     activeFilter === "all" || p.category === activeFilter
@@ -357,17 +281,18 @@ function renderProducts() {
     card.className = "product-card";
     card.tabIndex = 0;
     card.setAttribute("role", "button");
-    card.setAttribute("aria-label", `View ${p.name}`);
+    card.setAttribute("aria-label", "View " + p.name);
 
     const imageArea = document.createElement("div");
     imageArea.className = "product-image";
 
-    if (p.image) {
+    const image = p.images[0];
+
+    if (image) {
       const img = document.createElement("img");
-      img.src = p.image;
+      img.src = image;
       img.alt = p.name;
       img.loading = "lazy";
-
       img.onerror = () => {
         img.remove();
         imageArea.insertAdjacentHTML(
@@ -375,53 +300,45 @@ function renderProducts() {
           '<div class="placeholder-art">OFF<br>SPC<br>RIPT</div>'
         );
       };
-
       imageArea.appendChild(img);
     } else {
       imageArea.innerHTML =
         '<div class="placeholder-art">OFF<br>SPC<br>RIPT</div>';
     }
 
-    const status = getStatus(p.status);
-
     const tag = document.createElement("span");
     tag.className = "product-tag";
-    tag.textContent = status;
+    tag.textContent = getStatus(p.status);
     imageArea.appendChild(tag);
 
     const info = document.createElement("div");
     info.className = "product-info";
 
-    const details = document.createElement("div");
-
     const name = document.createElement("div");
     name.className = "product-name";
     name.textContent = p.name;
 
-    const meta = document.createElement("div");
-    meta.className = "product-meta";
-    meta.textContent = p.colors.length
-      ? "Available colors: " + p.colors.join(", ")
-      : "VIEW PRODUCT DETAILS";
+    const description = document.createElement("div");
+    description.className = "product-meta";
+    description.textContent = p.description;
 
     const price = document.createElement("div");
     price.className = "product-price";
     price.textContent = money(p.price);
 
-    details.append(name, meta, price);
+    const view = document.createElement("div");
+    view.className = "product-view-label";
+    view.textContent = "VIEW PRODUCT →";
 
-    const view = document.createElement("span");
-    view.className = "view-product";
-    view.textContent = "VIEW ↗";
-
-    info.append(details, view);
+    info.append(name, description, price, view);
     card.append(imageArea, info);
 
-    card.onclick = () => openDetails(p);
+    card.onclick = () => openProductDetails(p.id);
+
     card.onkeydown = event => {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
-        openDetails(p);
+        openProductDetails(p.id);
       }
     };
 
@@ -431,9 +348,8 @@ function renderProducts() {
 
 /* ADD TO BAG */
 
-function add(id, selectedSize, selectedColor = "") {
+function add(id, selectedSize) {
   const p = products.find(x => x.id === String(id));
-
   if (!p || getStatus(p.status) !== "AVAILABLE") return;
 
   if (!selectedSize) {
@@ -446,10 +362,8 @@ function add(id, selectedSize, selectedColor = "") {
     return;
   }
 
-  const existing = cart.find(x =>
-    String(x.id) === String(id) &&
-    x.size === selectedSize &&
-    (x.color || "") === selectedColor
+  const existing = cart.find(
+    x => String(x.id) === String(id) && x.size === selectedSize
   );
 
   if (existing) {
@@ -460,17 +374,16 @@ function add(id, selectedSize, selectedColor = "") {
       name: p.name,
       price: p.price,
       size: selectedSize,
-      color: selectedColor,
       qty: 1
     });
   }
 
   save();
-  closeDetails();
+  closeProductDetails();
   openCart();
 }
 
-/* SHOPPING BAG */
+/* CART */
 
 function renderCart() {
   const wrap = $("cartItems");
@@ -479,7 +392,7 @@ function renderCart() {
 
   if (!wrap) return;
 
-  wrap.innerHTML = "";
+  wrap.replaceChildren();
 
   if (!cart.length) {
     wrap.innerHTML = '<p class="muted">Your bag is empty.</p>';
@@ -495,10 +408,7 @@ function renderCart() {
     name.textContent = x.name;
 
     const size = document.createElement("small");
-    size.textContent =
-      `Size: ${x.size}` +
-      (x.color ? ` · Color: ${x.color}` : "") +
-      ` · ${money(x.price)}`;
+    size.textContent = `Size: ${x.size} · ${money(x.price)}`;
 
     const lineTotal = document.createElement("small");
     lineTotal.textContent = money(x.price * x.qty);
@@ -542,6 +452,8 @@ function renderCart() {
   if (count) count.textContent = `(${totalCount})`;
 }
 
+/* CART OPEN / CLOSE */
+
 function openCart() {
   $("overlay")?.classList.add("show");
   $("cartDrawer")?.classList.add("show");
@@ -569,6 +481,8 @@ if ($("closeCheckout")) {
   $("closeCheckout").onclick = () =>
     $("checkoutModal")?.classList.remove("show");
 }
+
+/* FILTERS */
 
 document.querySelectorAll(".filter").forEach(button => {
   button.onclick = () => {
@@ -609,26 +523,22 @@ if ($("checkoutForm")) {
     };
 
     const msg = $("formMessage");
-
     if (msg) {
       msg.className = "form-message";
       msg.textContent = "Saving your order...";
     }
 
     try {
-      const response = await fetch(
-        `${SUPABASE_URL}/rest/v1/orders`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            apikey: SUPABASE_PUBLISHABLE_KEY,
-            Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
-            Prefer: "return=minimal"
-          },
-          body: JSON.stringify(orderData)
-        }
-      );
+      const response = await fetch(`${SUPABASE_URL}/rest/v1/orders`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: SUPABASE_PUBLISHABLE_KEY,
+          Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
+          Prefer: "return=minimal"
+        },
+        body: JSON.stringify(orderData)
+      });
 
       if (!response.ok) throw new Error(await response.text());
 
@@ -710,14 +620,8 @@ if (trackButton) {
   });
 }
 
-/* KEYBOARD */
+/* START */
 
-document.addEventListener("keydown", event => {
-  if (event.key === "Escape") {
-    closeDetails();
-    closeAll();
-  }
-});
-
+createProductDetails();
 renderCart();
 loadProducts();
